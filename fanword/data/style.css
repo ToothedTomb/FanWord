@@ -1,0 +1,765 @@
+/* FanWord base styles — theme-independent structure.
+ * Colour values come from the active palette in themes.py (priority USER),
+ * so this file only describes layout, typography, spacing and motion.
+ */
+
+* {
+  -gtk-icon-style: symbolic;
+}
+
+window.fanword {
+  font-family: "Inter", "Cantarell", "Noto Sans", "DejaVu Sans", sans-serif;
+}
+
+/* --------------------------------------------------------------- headerbar */
+.fw-header {
+  min-height: 46px;
+  padding: 0 6px;
+  box-shadow: none;
+}
+.fw-header windowcontrols button {
+  min-height: 24px;
+  min-width: 24px;
+  padding: 0;
+}
+
+.fw-brand {
+  padding: 0 6px;
+}
+.fw-brand-mark {
+  min-width: 26px;
+  min-height: 26px;
+  border-radius: 8px;
+  background-image: linear-gradient(140deg, #7b61ff 0%, #3fb6ff 55%, #34d399 100%);
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 0.95em;
+  box-shadow: 0 2px 6px rgba(63, 130, 255, 0.35);
+}
+.fw-brand-name {
+  font-weight: 800;
+  font-size: 1.08em;
+  letter-spacing: -0.2px;
+}
+.fw-doc-chip {
+  font-size: 0.86em;
+  color: @fw_ink_dim;
+  font-weight: 500;
+  padding-left: 10px;
+  margin-left: 4px;
+  border-left: 1px solid alpha(@fw_border, 0.9);
+}
+.fw-doc-chip.fw-doc-modified {
+  font-style: italic;
+}
+
+/* -------------------------------------------------------------- format bar */
+.fw-formatbar-content {
+  padding: 0 4px;
+}
+.fw-formatbar dropdown > button,
+.fw-formatbar spinbutton {
+  min-height: 26px;
+  border-radius: 8px;
+}
+.fw-formatbar spinbutton {
+  padding: 0 4px;
+  background: transparent;
+  box-shadow: none;
+  border: 1px solid transparent;
+}
+.fw-formatbar spinbutton:hover {
+  background-color: @fw_hover;
+}
+.fw-formatbar spinbutton:focus-within {
+  border-color: alpha(@fw_accent, 0.65);
+  background-color: alpha(@fw_accent, 0.08);
+}
+.fw-formatbar spinbutton entry {
+  min-height: 24px;
+  padding: 0 2px;
+  background: transparent;
+  box-shadow: none;
+  border: none;
+  outline: none;
+}
+.fw-formatbar spinbutton button {
+  min-height: 20px;
+  min-width: 18px;
+  padding: 0;
+  opacity: 0.75;
+}
+.fw-formatbar spinbutton button:hover {
+  opacity: 1;
+}
+
+.fw-tb-glyph {
+  font-weight: 700;
+  font-size: 0.98em;
+}
+.fw-tb-italic {
+  font-style: italic;
+  font-family: Georgia, serif;
+  font-weight: 600;
+}
+.fw-tb-underline {
+  text-decoration-line: underline;
+  font-weight: 700;
+}
+.fw-tb-strike {
+  text-decoration-line: line-through;
+  font-weight: 700;
+}
+.fw-tb-sup {
+  font-weight: 700;
+  font-size: 0.86em;
+}
+.fw-tb-sup sub {
+  font-size: 0.72em;
+}
+.fw-tb-code {
+  font-family: "DejaVu Sans Mono", monospace;
+  font-size: 0.84em;
+  font-weight: 700;
+}
+.fw-tb-swap {
+  min-width: 16px;
+  min-height: 16px;
+}
+.fw-tb-swatch {
+  min-height: 3px;
+  border-radius: 2px;
+  margin-top: 1px;
+}
+.fw-tb-color-box {
+  padding: 2px 4px;
+}
+.fw-tb-glyph-color {
+  font-size: 0.98em;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.fw-insert-glyph {
+  font-size: 1.02em;
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- sidebar */
+.fw-sidebar {
+  min-width: 264px;
+}
+.fw-sidebar-title {
+  font-weight: 700;
+  font-size: 0.95em;
+}
+.fw-sidebar-tabs {
+  background-color: alpha(@fw_border, 0.35);
+  border-radius: 9px;
+  padding: 2px;
+}
+.fw-sidebar-tabs button {
+  border-radius: 7px;
+  min-height: 26px;
+  min-width: 30px;
+  padding: 2px 8px;
+  background: transparent;
+  box-shadow: none;
+  color: @fw_ink_dim;
+  font-weight: 600;
+  font-size: 0.84em;
+}
+.fw-sidebar-tabs button:hover {
+  color: @fw_ink;
+}
+.fw-sidebar-tabs button:checked {
+  background-color: @fw_paper;
+  color: @fw_accent;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+.fw-info-value {
+  font-weight: 600;
+}
+.fw-goal-row {
+  margin-top: 2px;
+}
+
+/* ---------------------------------------------------------------- welcome */
+.fw-welcome-hero {
+  padding: 2px 0 4px 0;
+}
+.fw-welcome-logo {
+  min-width: 54px;
+  min-height: 54px;
+  border-radius: 16px;
+  font-size: 1.7em;
+  font-weight: 800;
+  color: #ffffff;
+  background-image: linear-gradient(140deg, #7b61ff 0%, #3fb6ff 55%, #34d399 100%);
+  box-shadow: 0 8px 22px rgba(80, 120, 255, 0.35);
+}
+.fw-welcome-action {
+  border-radius: 10px;
+  padding: 8px 14px;
+  font-weight: 600;
+}
+.fw-welcome-primary {
+  background-image: linear-gradient(135deg, #5a7cff 0%, #3fb6ff 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(70, 130, 255, 0.35);
+}
+.fw-welcome-primary:hover {
+  filter: brightness(1.06);
+}
+.fw-recent-row {
+  border-radius: 9px;
+  padding: 7px 10px;
+}
+.fw-recent-row:hover {
+  background-color: @fw_hover;
+}
+.fw-recent-name {
+  font-weight: 600;
+}
+.fw-recent-path {
+  font-size: 0.8em;
+  color: @fw_ink_dim;
+}
+.fw-template-card {
+  border-radius: 11px;
+  padding: 11px 12px;
+  background-color: alpha(@fw_bg_alt, 0.7);
+  border: 1px solid alpha(@fw_border, 0.8);
+  min-width: 132px;
+}
+.fw-template-card:hover {
+  border-color: alpha(@fw_accent, 0.65);
+  background-color: alpha(@fw_accent, 0.08);
+}
+.fw-template-glyph {
+  font-size: 1.25em;
+}
+.fw-template-name {
+  font-weight: 600;
+  font-size: 0.9em;
+}
+.fw-template-blurb {
+  font-size: 0.76em;
+  color: @fw_ink_dim;
+}
+
+/* --------------------------------------------------------------- popovers */
+popover > contents {
+  border-radius: 12px;
+}
+.fw-menu-row {
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+.fw-menu-row:hover {
+  background-color: @fw_hover;
+}
+.fw-menu-glyph {
+  min-width: 20px;
+  font-size: 1.02em;
+}
+.fw-menu-accel {
+  font-size: 0.8em;
+  color: @fw_ink_dim;
+}
+
+.fw-theme-preview {
+  min-width: 42px;
+  min-height: 32px;
+  border-radius: 7px;
+  border: 1px solid alpha(@fw_border, 0.9);
+  padding: 4px;
+}
+.fw-theme-preview-page {
+  border-radius: 3px;
+  min-width: 14px;
+  min-height: 20px;
+}
+.fw-theme-preview-bar {
+  min-width: 16px;
+  min-height: 4px;
+  border-radius: 2px;
+}
+.fw-accent-dot {
+  min-width: 22px;
+  min-height: 22px;
+  border-radius: 999px;
+  padding: 0;
+  border: 2px solid transparent;
+  background: none;
+  box-shadow: none;
+}
+.fw-accent-dot.fw-current {
+  border-color: @fw_ink;
+}
+
+/* ------------------------------------------------------------- color pick */
+.fw-swatch {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid alpha(@fw_border, 0.9);
+  background: none;
+  box-shadow: none;
+}
+.fw-swatch:hover {
+  transform: scale(1.08);
+}
+
+/* ------------------------------------------------------------ command pal */
+.fw-palette-entry {
+  font-size: 1.12em;
+  min-height: 44px;
+  border-radius: 10px;
+}
+.fw-palette-list row {
+  border-radius: 9px;
+  padding: 8px 12px;
+  margin: 1px 4px;
+}
+.fw-palette-list row:selected {
+  background-color: alpha(@fw_accent, 0.16);
+}
+.fw-palette-list row:hover {
+  background-color: @fw_hover;
+}
+
+/* ------------------------------------------------------------- editor page */
+.fw-editor-scroll {
+  background-color: transparent;
+}
+.fw-editor-scroll undershoot,
+.fw-editor-scroll overshoot {
+  background: none;
+  box-shadow: none;
+}
+.fw-editor-pad {
+  padding: 28px 34px 64px 34px;
+}
+.fw-focus-mode .fw-editor-pad {
+  padding-top: 44px;
+}
+.fw-paper {
+  transition: box-shadow 160ms ease;
+}
+.fw-paper.fw-dark-theme {
+  box-shadow: 0 12px 38px rgba(0, 0, 0, 0.32);
+}
+
+/* --------------------------------------------------------------- findbar */
+.fw-find-row {
+  padding: 0;
+}
+.fw-replace-entry {
+  min-width: 190px;
+}
+
+/* ------------------------------------------------------------------ misc */
+.fw-kbd-grid {
+  padding: 2px 0;
+}
+.fw-section-title {
+  font-weight: 700;
+  font-size: 0.82em;
+  letter-spacing: 0.7px;
+  color: @fw_ink_dim;
+}
+.fw-pill-close {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+}
+.fw-dialog-body {
+  padding: 18px 22px 20px 22px;
+}
+.fw-dialog-header {
+  padding: 18px 22px 4px 22px;
+}
+.fw-dialog-title {
+  font-size: 1.3em;
+  font-weight: 800;
+}
+.fw-dialog-actions {
+  padding: 10px 22px 18px 22px;
+}
+.fw-table-grid {
+  padding: 6px;
+}
+.fw-table-grid entry {
+  min-width: 86px;
+  border-radius: 6px;
+}
+.fw-entry-cell {
+  border-radius: 6px;
+}
+.fw-template-heading {
+  font-weight: 800;
+}
+
+/* ------------------------------------------------------------- focus mode */
+.fw-focus-mode .fw-editor-scroll,
+.fw-focus-mode .fw-editor-area {
+  background-color: @fw_paper;
+}
+.fw-focus-mode .fw-editor-pad {
+  padding: 36px 28px 120px 28px;
+}
+.fw-exit-focus {
+  background-color: alpha(@fw_bg_alt, 0.92);
+  border: 1px solid alpha(@fw_border, 0.9);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 0.86em;
+  font-weight: 600;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
+}
+
+/* ------------------------------------------------------------ sidebar info */
+.fw-stat-tile {
+  padding: 9px 11px;
+  border-radius: 10px;
+}
+.fw-info-key {
+  min-width: 70px;
+  font-size: 0.84em;
+}
+.fw-info-row {
+  padding: 2px 0;
+}
+.fw-goal-bar {
+  margin-top: 2px;
+}
+.fw-style-preview-normal {
+  font-size: 0.9em;
+}
+.fw-style-preview-caption {
+  font-size: 0.8em;
+  font-style: italic;
+  color: @fw_ink_dim;
+}
+.fw-style-preview-h4 {
+  font-size: 0.95em;
+  font-weight: 700;
+}
+
+/* ----------------------------------------------------------- welcome bits */
+.fw-welcome-scroll {
+  background-color: transparent;
+}
+.fw-welcome-scroll undershoot,
+.fw-welcome-scroll overshoot {
+  background: none;
+  box-shadow: none;
+}
+.fw-welcome-chip {
+  margin: 0;
+}
+.fw-recent-open {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  border: none;
+}
+.fw-recent-open:hover {
+  background: transparent;
+}
+.fw-section-row {
+  margin-top: 2px;
+}
+
+/* -------------------------------------------------------------- theme pop */
+.fw-theme-scroll {
+  min-height: 0;
+}
+.fw-theme-card {
+  padding: 6px 8px;
+}
+.fw-theme-card-label {
+  padding: 0;
+}
+.fw-accent-dot {
+  min-width: 24px;
+  min-height: 24px;
+  border: 2px solid transparent;
+}
+.fw-accent-auto {
+  background-image: linear-gradient(135deg, #7b61ff 0%, #3fb6ff 50%, #34d399 100%);
+}
+
+/* ----------------------------------------------------------- table dialog */
+.fw-cell-header entry {
+  font-weight: 700;
+}
+
+/* ------------------------------------------------------------- find/misc */
+.fw-editor-scroll scrollbar {
+  margin: 4px 2px 4px 0;
+}
+.fw-statusbar separator {
+  margin: 5px 2px;
+  min-width: 1px;
+  background-color: alpha(@fw_border, 0.8);
+}
+.fw-ready-dot {
+  min-width: 8px;
+  min-height: 8px;
+  border-radius: 999px;
+  background-color: #2ec27e;
+}
+.fw-dirty-dot {
+  min-width: 8px;
+  min-height: 8px;
+  border-radius: 999px;
+  background-color: @fw_accent;
+}
+
+/* ------------------------------------------------------------ AI assistant */
+.fw-ai-header {
+  padding: 8px 10px 6px 10px;
+}
+.fw-ai-tab:checked {
+  background-image: linear-gradient(135deg, #7b61ff 0%, #3fb6ff 55%, #34d399 100%);
+  color: #ffffff;
+  box-shadow: 0 1px 4px rgba(63, 130, 255, 0.35);
+}
+.fw-ai-header-btn {
+  color: #7b61ff;
+}
+.fw-ai-header-btn:hover {
+  background-color: alpha(@fw_accent, 0.16);
+}
+.fw-ai-spark {
+  background-image: linear-gradient(135deg, #7b61ff 0%, #3fb6ff 55%, #34d399 100%);
+  color: #ffffff;
+  border-radius: 999px;
+  min-width: 20px;
+  min-height: 20px;
+  font-size: 0.78em;
+  font-weight: 800;
+}
+.fw-ai-panel {
+  background-color: @fw_sidebar;
+}
+.fw-ai-connect {
+  background-color: alpha(@fw_paper, 0.92);
+  border: 1px solid alpha(@fw_border, 0.8);
+  border-radius: 14px;
+  padding: 22px 18px;
+  box-shadow: 0 6px 20px alpha(@fw_shadow, 0.6);
+}
+.fw-ai-connect-title {
+  font-weight: 800;
+  font-size: 1.05em;
+}
+.fw-ai-hero-badge {
+  background-image: linear-gradient(135deg, #7b61ff 0%, #3fb6ff 55%, #34d399 100%);
+  color: #ffffff;
+  border-radius: 999px;
+  min-width: 34px;
+  min-height: 34px;
+  font-size: 1.15em;
+  font-weight: 800;
+  padding: 4px 10px;
+}
+.fw-ai-hero-title {
+  font-size: 1.35em;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+}
+.fw-ai-setup-btn {
+  background-image: linear-gradient(135deg, #7b61ff 0%, #3fb6ff 55%, #34d399 100%);
+  color: #ffffff;
+  border: none;
+  border-radius: 999px;
+  padding: 7px 16px;
+  font-weight: 700;
+  box-shadow: 0 3px 10px rgba(63, 130, 255, 0.35);
+}
+.fw-ai-setup-btn:hover {
+  filter: brightness(1.06);
+}
+.fw-ai-status {
+  padding: 4px 12px 6px 12px;
+}
+.fw-ai-status-text {
+  font-size: 0.82em;
+  color: @fw_ink_dim;
+  font-weight: 600;
+}
+.fw-ai-dot {
+  color: #2ec27e;
+  font-size: 0.62em;
+}
+.fw-ai-scroll {
+  background-color: transparent;
+}
+.fw-ai-empty {
+  padding: 6px 4px 2px 4px;
+}
+.fw-ai-empty-title {
+  font-weight: 800;
+  font-size: 0.98em;
+}
+.fw-ai-chip {
+  background-color: alpha(@fw_paper, 0.95);
+  border: 1px solid alpha(@fw_border, 0.9);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.8em;
+  min-height: 24px;
+  box-shadow: none;
+}
+.fw-ai-chip:hover {
+  background-color: alpha(@fw_accent, 0.12);
+  border-color: alpha(@fw_accent, 0.45);
+  color: @fw_accent;
+}
+.fw-ai-msg {
+  margin: 0;
+}
+.fw-ai-role {
+  font-size: 0.72em;
+  font-weight: 700;
+  color: @fw_ink_dim;
+  letter-spacing: 0.2px;
+}
+.fw-ai-bubble {
+  background-color: alpha(@fw_paper, 0.96);
+  border: 1px solid alpha(@fw_border, 0.8);
+  border-radius: 12px;
+  padding: 7px 10px;
+}
+.fw-ai-user-bubble {
+  background-color: alpha(@fw_accent, 0.14);
+  border-color: alpha(@fw_accent, 0.32);
+}
+.fw-ai-user .fw-ai-role {
+  color: @fw_accent;
+}
+.fw-ai-text {
+  font-size: 0.92em;
+}
+.fw-ai-actions {
+  padding: 0 2px;
+}
+.fw-ai-state {
+  font-size: 0.74em;
+  color: @fw_ink_dim;
+  font-style: italic;
+}
+.fw-ai-action-btn {
+  min-height: 22px;
+  min-width: 0;
+  padding: 1px 7px;
+  border-radius: 6px;
+  font-size: 0.76em;
+  font-weight: 600;
+  color: @fw_accent;
+}
+.fw-ai-action-btn:hover {
+  background-color: alpha(@fw_accent, 0.14);
+}
+.fw-ai-error-text {
+  font-size: 0.78em;
+  color: @fw_error;
+  padding: 0 4px;
+}
+.fw-ai-composer {
+  border-top: 1px solid alpha(@fw_border, 0.7);
+  background-color: alpha(@fw_bg_alt, 0.55);
+}
+.fw-ai-input-frame {
+  background-color: @fw_paper;
+  border: 1px solid alpha(@fw_border, 0.95);
+  border-radius: 12px;
+  padding: 2px;
+  box-shadow: 0 1px 4px alpha(@fw_shadow, 0.35);
+}
+.fw-ai-input-frame:focus-within {
+  border-color: alpha(@fw_accent, 0.7);
+}
+.fw-ai-input {
+  background: transparent;
+  color: @fw_ink;
+  font-size: 0.92em;
+}
+.fw-ai-input text {
+  background: transparent;
+}
+.fw-ai-placeholder {
+  font-size: 0.9em;
+  color: @fw_ink_dim;
+  opacity: 0.8;
+}
+.fw-ai-mode {
+  min-height: 24px;
+  min-width: 0;
+  padding: 2px 7px;
+  border-radius: 7px;
+  font-size: 0.78em;
+  color: @fw_ink_dim;
+  background: transparent;
+  border: 1px solid transparent;
+  box-shadow: none;
+}
+.fw-ai-mode:hover {
+  background-color: @fw_hover;
+  color: @fw_ink;
+}
+.fw-ai-mode:checked {
+  background-color: alpha(@fw_accent, 0.16);
+  color: @fw_accent;
+  border-color: alpha(@fw_accent, 0.3);
+}
+.fw-ai-mode-label {
+  font-weight: 600;
+}
+.fw-ai-send {
+  min-height: 30px;
+  min-width: 30px;
+  padding: 0;
+  border-radius: 999px;
+  background-image: linear-gradient(135deg, #7b61ff 0%, #3fb6ff 55%, #34d399 100%);
+  color: #ffffff;
+  border: none;
+  box-shadow: 0 2px 8px rgba(63, 130, 255, 0.35);
+}
+.fw-ai-send:hover {
+  filter: brightness(1.08);
+}
+.fw-ai-streaming {
+  background-image: none;
+  background-color: @fw_error;
+  box-shadow: 0 2px 8px alpha(@fw_error, 0.4);
+}
+
+/* ------------------------------------------------------- inline images */
+.fw-image-widget {
+  border-radius: 3px;
+}
+.fw-image-frame {
+  border: 2px solid @fw_accent;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px alpha(@fw_accent, 0.28);
+}
+.fw-image-handle {
+  min-width: 14px;
+  min-height: 14px;
+  margin: 3px;
+  background-color: @fw_accent;
+  border: 2px solid @fw_paper;
+  border-radius: 999px;
+  box-shadow: 0 1px 5px alpha(@fw_shadow, 0.55);
+}
+.fw-image-handle:hover {
+  filter: brightness(1.12);
+}
+.fw-image-dragging .fw-image-handle {
+  background-color: alpha(@fw_accent, 0.82);
+}

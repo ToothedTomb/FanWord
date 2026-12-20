@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=FanWord
+GenericName=Word Processor
+Comment=Write beautifully. Vibe coded with AI.
+Exec=fanword %F
+TryExec=fanword
+Icon=io.github.fanword.FanWord
+Terminal=false
+Categories=Office;WordProcessor;GTK;
+MimeType=text/plain;text/markdown;text/html;
+StartupNotify=true
