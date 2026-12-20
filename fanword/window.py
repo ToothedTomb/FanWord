@@ -442,7 +442,6 @@ class FanWordWindow(Adw.ApplicationWindow):
 
         self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.formatbar = self._build_format_bar()
-        self.body.append(self.formatbar)
 
         self.split_view = Adw.OverlaySplitView()
         self.split_view.set_vexpand(True)
@@ -471,6 +470,9 @@ class FanWordWindow(Adw.ApplicationWindow):
 
         self.toolbar_view = Adw.ToolbarView()
         self.toolbar_view.add_top_bar(self.header)
+        # Keep the formatting toolbar in the fixed chrome, outside the
+        # document's scrolling area, so the editor scrollbar cannot overlap it.
+        self.toolbar_view.add_top_bar(self.formatbar)
         self.toolbar_view.set_content(self.body)
 
         self.toast_overlay = Adw.ToastOverlay()
