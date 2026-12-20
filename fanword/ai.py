@@ -8,6 +8,7 @@ user's FanWord settings file and is only ever sent to the selected provider.
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 import socket
@@ -168,6 +169,25 @@ PROVIDERS: list[Provider] = [
 
 PROVIDER_BY_KEY: dict[str, Provider] = {provider.key: provider for provider in PROVIDERS}
 
+# Image-generation models tried in order (older/alternate ids are fallbacks when
+# a provider retires or renames a model).  Users can override the model in AI
+# settings via the "Image model" field.
+IMAGE_MODEL_CANDIDATES: dict[str, tuple[str, ...]] = {
+    "openai": ("gpt-image-1", "dall-e-3"),
+    "gemini": (
+        "gemini-2.5-flash-image",
+        "gemini-2.5-flash-image-preview",
+        "gemini-3-pro-image-preview",
+    ),
+    "xai": ("grok-2-image", "grok-2-image-1212"),
+    "openrouter": (
+        "google/gemini-2.5-flash-image",
+        "google/gemini-2.5-flash-image-preview",
+    ),
+    "custom": ("gpt-image-1", "dall-e-3"),
+}
+IMAGE_MAX_BYTES = 30 * 1024 * 1024
+
 
 def provider_by_key(key: str | None) -> Provider:
     return PROVIDER_BY_KEY.get(str(key or ""), PROVIDERS[0])
@@ -177,6 +197,10 @@ def provider_names() -> list[str]:
     return [provider.name for provider in PROVIDERS]
 
 
+def provider_supports_images(provider: Provider) -> bool:
+    return provider.key in IMAGE_MODEL_CANDIDATES
+
+
 # ===================================================================== config
 @dataclass
 class AIConfig:
@@ -184,6 +208,7 @@ class AIConfig:
     api_key: str
     model: str
     base_url: str
+    image_model: str = ""
 
     @property
     def configured(self) -> bool:
@@ -244,6 +269,7 @@ def get_config(settings) -> AIConfig:
     keys = _dict_setting(settings, "ai_keys")
     models = _dict_setting(settings, "ai_models")
     urls = _dict_setting(settings, "ai_base_urls")
+    image_models = _dict_setting(settings, "ai_image_models")
     token = str(keys.get(provider.key, "") or "").strip()
     model = normalize_model(provider, models.get(provider.key, ""))
     base_url = provider.base_url
@@ -251,7 +277,13 @@ def get_config(settings) -> AIConfig:
         override = str(urls.get(provider.key, "") or "").strip()
         if override:
             base_url = override
-    return AIConfig(provider=provider, api_key=token, model=model, base_url=base_url)
+    return AIConfig(
+        provider=provider,
+        api_key=token,
+        model=model,
+        base_url=base_url,
+        image_model=str(image_models.get(provider.key, "") or "").strip(),
+    )
 
 
 def store_config(
@@ -262,6 +294,7 @@ def store_config(
     base_urls: dict[str, str],
     *,
     save: bool = True,
+    image_models: dict[str, str] | None = None,
 ) -> None:
     settings.set("ai_provider", provider_key, save=False)
     settings.set(
@@ -281,6 +314,16 @@ def store_config(
         {str(k): str(v).strip() for k, v in base_urls.items() if str(v).strip()},
         save=False,
     )
+    if image_models is not None:
+        settings.set(
+            "ai_image_models",
+            {
+                str(k): str(v).strip()
+                for k, v in image_models.items()
+                if str(v).strip()
+            },
+            save=False,
+        )
     if save:
         settings.save()
 
@@ -525,7 +568,12 @@ def _error_detail(body: bytes) -> str:
 
 
 def _friendly_http_error(
-    status: int, detail: str, provider: Provider, model: str = ""
+    status: int,
+    detail: str,
+    provider: Provider,
+    model: str = "",
+    *,
+    image: bool = False,
 ) -> str:
     if status in (401, 403):
         return (
@@ -551,9 +599,26 @@ def _friendly_http_error(
             message += f" ({detail})"
         return message
     if status == 429:
+        if image:
+            if provider.kind == "gemini":
+                return (
+                    "Google Gemini refused the image request (HTTP 429 \u2014 "
+                    "quota exceeded). Gemini image models normally require a "
+                    "paid, billing-enabled API plan; free-tier keys often have "
+                    "a quota limit of 0 for image generation. Enable billing in "
+                    "Google AI Studio, wait and retry, or switch to another AI "
+                    "provider in AI settings. Photo search works without a key."
+                )
+            return (
+                f"Rate limit or quota exceeded (HTTP 429) for {provider.name}. "
+                "Wait a moment and retry, check your plan or billing, or switch "
+                "to another AI provider in AI settings. Photo search works "
+                "without a key."
+            )
         return (
             f"Rate limit or quota exceeded (HTTP 429) for {provider.name}. "
-            "Wait a moment or check your plan."
+            "Wait a moment and retry; free plans have per-minute and daily "
+            "limits. If it persists, check your plan."
         )
     if 500 <= status < 600:
         return f"{provider.name} had a server problem (HTTP {status}). Please try again."
@@ -693,3 +758,582 @@ def stream_chat(
             except Exception:
                 pass
     return "".join(full_text)
+
+
+# ============================================================ image generation
+@dataclass
+class GeneratedImage:
+    data: bytes
+    mime: str
+    provider: str
+    model: str
+    prompt: str
+    revised_prompt: str = ""
+
+
+class _ModelUnavailable(AIError):
+    """Internal marker: the requested image model does not exist; try the next."""
+
+
+def image_generation_support(config: AIConfig) -> tuple[bool, str]:
+    """Return (supported, reason).  Image generation needs a capable provider."""
+    if provider_supports_images(config.provider):
+        return True, ""
+    return False, (
+        f"{config.provider.name} can't generate images. Choose Google Gemini, "
+        "OpenAI, xAI, OpenRouter or a Custom endpoint in AI settings \u2014 or "
+        "use Find photos."
+    )
+
+
+def image_models_for(config: AIConfig) -> list[str]:
+    if not provider_supports_images(config.provider):
+        return []
+    override = (config.image_model or "").strip()
+    if override:
+        return [override]
+    return list(IMAGE_MODEL_CANDIDATES.get(config.provider.key, ()))
+
+
+def _looks_like_model_error(detail: str) -> bool:
+    low = (detail or "").lower()
+    if not low:
+        return False
+    needles = (
+        "model_not_found",
+        "model not found",
+        "unknown model",
+        "invalid model",
+        "model is invalid",
+        "does not exist",
+        "no endpoints found",
+        "not a valid model",
+        "unsupported model",
+        "model not supported",
+        "model does not exist",
+        "model is not available",
+        "not found for model",
+    )
+    if any(needle in low for needle in needles):
+        return True
+    return "model" in low and any(
+        needle in low for needle in ("not found", "unavailable", "retired", "deprecated")
+    )
+
+
+def _sniff_image_mime(data: bytes) -> str:
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data[:2] == b"BM":
+        return "image/bmp"
+    if data[:4] in (b"II*\x00", b"MM\x00*"):
+        return "image/tiff"
+    head = data[:512].lstrip().lower()
+    if head.startswith(b"<svg") or (head.startswith(b"<?xml") and b"<svg" in head):
+        return "image/svg+xml"
+    return "image/png"
+
+
+def _looks_like_image(data: bytes) -> bool:
+    if not data or len(data) < 12:
+        return False
+    if data.startswith(
+        (
+            b"\x89PNG\r\n\x1a\n",
+            b"\xff\xd8\xff",
+            b"GIF87a",
+            b"GIF89a",
+            b"BM",
+            b"II*\x00",
+            b"MM\x00*",
+        )
+    ):
+        return True
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return True
+    head = data[:512].lstrip().lower()
+    return head.startswith(b"<svg") or (head.startswith(b"<?xml") and b"<svg" in head)
+
+
+def _decode_b64_image(text: str) -> bytes | None:
+    if not isinstance(text, str):
+        return None
+    cleaned = re.sub(r"\s+", "", text)
+    if not cleaned:
+        return None
+    try:
+        raw = base64.b64decode(cleaned + "=" * (-len(cleaned) % 4))
+    except Exception:
+        return None
+    if not raw:
+        return None
+    if len(raw) > IMAGE_MAX_BYTES:
+        raise AIError("The generated image is too large to insert.")
+    return raw
+
+
+def _parse_image_data_url(ref: str) -> tuple[bytes, str] | None:
+    if not ref.startswith("data:"):
+        return None
+    header, _, payload = ref[5:].partition(",")
+    try:
+        if ";base64" in header.lower():
+            raw = base64.b64decode(payload)
+        else:
+            raw = urllib.parse.unquote_to_bytes(payload)
+    except Exception:
+        return None
+    if not raw:
+        return None
+    if len(raw) > IMAGE_MAX_BYTES:
+        raise AIError("The generated image is too large to insert.")
+    mime = header.split(";", 1)[0].strip().lower()
+    if not mime.startswith("image/"):
+        mime = _sniff_image_mime(raw)
+    return raw, mime
+
+
+def _fetch_image_url(
+    url: str,
+    provider: Provider,
+    cancel_event: threading.Event | None = None,
+    timeout: int = 90,
+) -> tuple[bytes, str]:
+    """Download an image URL returned by a provider (never sends the API key)."""
+    parsed = _parse_image_data_url(url)
+    if parsed is not None:
+        return parsed
+    if not url.startswith(("http://", "https://")):
+        raise AIError(f"{provider.name} returned an unsupported image link.")
+    request = urllib.request.Request(
+        url,
+        headers={"User-Agent": "FanWord/1.0", "Accept": "image/*,*/*;q=0.8"},
+    )
+    opener = _opener_for(url)
+    response = None
+    try:
+        try:
+            response = opener.open(request, timeout=timeout)
+            content_type = ""
+            try:
+                content_type = str(response.headers.get("Content-Type", "") or "")
+            except Exception:
+                pass
+            chunks: list[bytes] = []
+            total = 0
+            while True:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise AIError("Image generation cancelled.")
+                chunk = response.read(65536)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > IMAGE_MAX_BYTES:
+                    raise AIError("The generated image is too large to insert.")
+                chunks.append(chunk)
+            data = b"".join(chunks)
+        except urllib.error.HTTPError as exc:
+            raise AIError(
+                f"Could not download the generated image (HTTP {exc.code})."
+            ) from None
+        except urllib.error.URLError as exc:
+            reason = getattr(exc, "reason", exc)
+            if isinstance(reason, (socket.timeout, TimeoutError)):
+                raise AIError("Downloading the generated image timed out.") from None
+            raise AIError(f"Could not download the generated image: {reason}") from None
+        except (socket.timeout, TimeoutError):
+            raise AIError("Downloading the generated image timed out.") from None
+        if not data:
+            raise AIError("The generated image download was empty.")
+        mime = content_type.split(";", 1)[0].strip().lower()
+        if not mime.startswith("image/"):
+            mime = _sniff_image_mime(data)
+        return data, mime
+    finally:
+        if response is not None:
+            try:
+                response.close()
+            except Exception:
+                pass
+
+
+def _post_json(
+    url: str,
+    headers: dict[str, str],
+    payload: dict,
+    config: AIConfig,
+    model: str,
+    cancel_event: threading.Event | None = None,
+    timeout: int = 180,
+) -> dict:
+    provider = config.provider
+    data = json.dumps(payload).encode("utf-8")
+    request = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    opener = _opener_for(url)
+    response = None
+    try:
+        try:
+            if cancel_event is not None and cancel_event.is_set():
+                raise AIError("Image generation cancelled.")
+            response = opener.open(request, timeout=timeout)
+            body = response.read(IMAGE_MAX_BYTES + 4 * 1024 * 1024)
+        except urllib.error.HTTPError as exc:
+            try:
+                error_body = exc.read()
+            except Exception:
+                error_body = b""
+            detail = _error_detail(error_body)
+            message = _friendly_http_error(
+                exc.code, detail, provider, model, image=True
+            )
+            if exc.code == 404 or (
+                exc.code in (400, 422) and _looks_like_model_error(detail)
+            ):
+                raise _ModelUnavailable(message) from None
+            raise AIError(message) from None
+        except urllib.error.URLError as exc:
+            reason = getattr(exc, "reason", exc)
+            if isinstance(reason, ssl.SSLError):
+                raise AIError(
+                    f"Secure connection to {provider.name} failed: {reason}"
+                ) from None
+            if isinstance(reason, (socket.timeout, TimeoutError)):
+                raise AIError(f"Connection to {provider.name} timed out.") from None
+            host = urllib.parse.urlparse(url).hostname or ""
+            hint = (
+                " Is the local server running?"
+                if host in ("localhost", "127.0.0.1", "::1")
+                else ""
+            )
+            raise AIError(
+                f"Could not reach {provider.name}: {reason}.{hint}"
+            ) from None
+        except (socket.timeout, TimeoutError):
+            raise AIError(f"Connection to {provider.name} timed out.") from None
+        if cancel_event is not None and cancel_event.is_set():
+            raise AIError("Image generation cancelled.")
+        text = body.decode("utf-8", "replace").strip()
+        if not text:
+            raise AIError(f"{provider.name} returned an empty response.")
+        try:
+            obj = json.loads(text)
+        except ValueError:
+            raise AIError(
+                f"{provider.name} returned an unexpected response (invalid JSON)."
+            ) from None
+        if not isinstance(obj, dict):
+            raise AIError(f"{provider.name} returned an unexpected response.")
+        error = obj.get("error")
+        if error:
+            if isinstance(error, dict):
+                message = str(error.get("message") or error.get("status") or "")
+                code = error.get("code")
+            else:
+                message = str(error)
+                code = None
+            if _looks_like_model_error(message) or code in ("model_not_found", 404):
+                raise _ModelUnavailable(message or "Model not found.")
+            raise AIError(
+                message or f"{provider.name} could not generate the image."
+            )
+        return obj
+    finally:
+        if response is not None:
+            try:
+                response.close()
+            except Exception:
+                pass
+
+
+def _resolve_image_ref(ref, config: AIConfig, cancel_event=None):
+    """Resolve a base64/URL/data-URL image reference to (bytes, mime)."""
+    if isinstance(ref, str):
+        value = ref.strip()
+        if not value:
+            return None
+        if value.startswith("data:"):
+            return _parse_image_data_url(value)
+        if value.startswith(("http://", "https://")):
+            return _fetch_image_url(value, config.provider, cancel_event)
+        raw = _decode_b64_image(value)
+        if raw is not None and _looks_like_image(raw):
+            return raw, _sniff_image_mime(raw)
+        return None
+    if isinstance(ref, dict):
+        inline = ref.get("inlineData") or ref.get("inline_data")
+        if isinstance(inline, dict):
+            b64 = inline.get("data")
+            if isinstance(b64, str):
+                raw = _decode_b64_image(b64)
+                if raw is not None:
+                    mime = str(
+                        inline.get("mimeType") or inline.get("mime_type") or ""
+                    ).strip().lower()
+                    return raw, mime if mime.startswith("image/") else _sniff_image_mime(raw)
+        for key in ("b64_json", "base64"):
+            val = ref.get(key)
+            if isinstance(val, str):
+                raw = _decode_b64_image(val)
+                if raw is not None:
+                    return raw, _sniff_image_mime(raw)
+        for key in ("image_url", "url", "uri"):
+            if key in ref:
+                found = _resolve_image_ref(ref.get(key), config, cancel_event)
+                if found:
+                    return found
+    return None
+
+
+def _find_image_in_obj(obj, config: AIConfig, cancel_event=None, depth: int = 0):
+    """Search common OpenAI/OpenRouter image response shapes for the first image."""
+    if depth > 5 or obj is None:
+        return None
+    if isinstance(obj, str):
+        value = obj.strip()
+        if value.startswith("data:image/"):
+            return _resolve_image_ref(value, config, cancel_event)
+        if value.startswith(("http://", "https://")) and len(value) < 4096:
+            return _resolve_image_ref(value, config, cancel_event)
+        if len(value) > 128 and _looks_like_image(_decode_b64_image(value) or b""):
+            return _resolve_image_ref(value, config, cancel_event)
+        return None
+    if isinstance(obj, list):
+        for item in obj:
+            found = _find_image_in_obj(item, config, cancel_event, depth + 1)
+            if found:
+                return found
+        return None
+    if isinstance(obj, dict):
+        inline = obj.get("inlineData") or obj.get("inline_data")
+        if isinstance(inline, dict):
+            found = _resolve_image_ref({"inlineData": inline}, config, cancel_event)
+            if found:
+                return found
+        for key in ("b64_json", "base64", "image_url", "url", "uri"):
+            if key in obj:
+                found = _resolve_image_ref(obj.get(key), config, cancel_event)
+                if found:
+                    return found
+        for key in (
+            "images",
+            "data",
+            "content",
+            "parts",
+            "choices",
+            "message",
+            "output",
+            "result",
+            "candidates",
+        ):
+            if key in obj:
+                found = _find_image_in_obj(obj.get(key), config, cancel_event, depth + 1)
+                if found:
+                    return found
+    return None
+
+
+def _image_from_gemini_json(obj: dict, config: AIConfig, cancel_event=None):
+    candidates = obj.get("candidates") if isinstance(obj, dict) else None
+    if not isinstance(candidates, list):
+        candidates = []
+    for candidate in candidates:
+        if not isinstance(candidate, dict):
+            continue
+        content = candidate.get("content") or {}
+        parts = content.get("parts") if isinstance(content, dict) else None
+        for part in parts or []:
+            if not isinstance(part, dict) or part.get("thought"):
+                continue
+            inline = part.get("inlineData") or part.get("inline_data")
+            if not isinstance(inline, dict):
+                continue
+            b64 = inline.get("data")
+            if not isinstance(b64, str) or not b64:
+                continue
+            raw = _decode_b64_image(b64)
+            if not raw:
+                continue
+            mime = str(
+                inline.get("mimeType") or inline.get("mime_type") or ""
+            ).strip().lower()
+            if not mime.startswith("image/"):
+                mime = _sniff_image_mime(raw)
+            if mime.startswith("image/"):
+                return raw, mime, ""
+    reason = ""
+    feedback = obj.get("promptFeedback") if isinstance(obj, dict) else None
+    if isinstance(feedback, dict) and feedback.get("blockReason"):
+        reason = f"prompt blocked ({feedback.get('blockReason')})"
+    texts: list[str] = []
+    for candidate in candidates:
+        if not isinstance(candidate, dict):
+            continue
+        finish = str(candidate.get("finishReason") or "")
+        if not reason and finish and finish not in ("STOP", "FINISH_REASON_STOP"):
+            reason = f"finish reason {finish}"
+        content = candidate.get("content") or {}
+        if not isinstance(content, dict):
+            continue
+        for part in content.get("parts") or []:
+            if (
+                isinstance(part, dict)
+                and not part.get("thought")
+                and isinstance(part.get("text"), str)
+                and part["text"].strip()
+            ):
+                texts.append(part["text"].strip())
+    text = " ".join(texts)
+    if text:
+        reason = (reason + ": " if reason else "") + text[:240]
+    message = "Google Gemini did not return an image"
+    raise AIError(message + (f" \u2014 {reason}" if reason else "."))
+
+
+def _generate_gemini_image(
+    config: AIConfig, model: str, prompt: str, cancel_event=None
+):
+    base = config.base_url.rstrip("/")
+    url = f"{base}/models/{urllib.parse.quote(model, safe='')}:generateContent"
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "User-Agent": "FanWord/1.0",
+    }
+    key = config.api_key.strip()
+    if key:
+        headers["x-goog-api-key"] = key
+    payload = {
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]},
+    }
+    obj = _post_json(url, headers, payload, config, model, cancel_event)
+    return _image_from_gemini_json(obj, config, cancel_event)
+
+
+def _generate_openai_image(
+    config: AIConfig, model: str, prompt: str, size: str, cancel_event=None
+):
+    provider = config.provider
+    url = f"{config.base_url.rstrip('/')}/images/generations"
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "User-Agent": "FanWord/1.0",
+    }
+    key = config.api_key.strip()
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+    payload = {"model": model, "prompt": prompt, "n": 1, "size": size}
+    if not model.lower().startswith("gpt-image"):
+        # DALL-E / xAI / most compatible servers support selecting b64 output.
+        payload["response_format"] = "b64_json"
+    obj = _post_json(url, headers, payload, config, model, cancel_event)
+    found = _find_image_in_obj(obj, config, cancel_event)
+    if not found:
+        raise AIError(
+            f"{provider.name} returned no image for model {model}. "
+            "Try a different prompt or image model."
+        )
+    data, mime = found
+    revised = ""
+    items = obj.get("data") if isinstance(obj, dict) else None
+    if isinstance(items, list) and items and isinstance(items[0], dict):
+        revised = str(items[0].get("revised_prompt") or "")
+    return data, mime, revised
+
+
+def _generate_openrouter_image(
+    config: AIConfig, model: str, prompt: str, cancel_event=None
+):
+    url = f"{config.base_url.rstrip('/')}/chat/completions"
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "User-Agent": "FanWord/1.0",
+        "X-Title": "FanWord",
+    }
+    key = config.api_key.strip()
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+    payload = {
+        "model": model,
+        "modalities": ["image", "text"],
+        "messages": [{"role": "user", "content": prompt}],
+    }
+    obj = _post_json(url, headers, payload, config, model, cancel_event)
+    found = _find_image_in_obj(obj, config, cancel_event)
+    if not found:
+        raise AIError(
+            f"OpenRouter returned no image for model {model}. "
+            "Try a different prompt or image model."
+        )
+    data, mime = found
+    return data, mime, ""
+
+
+def generate_image(
+    config: AIConfig,
+    prompt: str,
+    *,
+    size: str = "1024x1024",
+    cancel_event: threading.Event | None = None,
+) -> GeneratedImage:
+    """Generate an image from *prompt* with the configured AI provider."""
+    prompt = (prompt or "").strip()
+    if not prompt:
+        raise AIError("Describe the image you want to generate.")
+    if not config.configured:
+        raise AIError(config.missing_reason() or "AI provider is not configured.")
+    supported, reason = image_generation_support(config)
+    if not supported:
+        raise AIError(reason)
+    candidates = image_models_for(config)
+    if not candidates:
+        raise AIError(
+            f"No image model is configured for {config.provider.name}. "
+            "Set an Image model in AI settings."
+        )
+    last_error: AIError | None = None
+    for model in candidates:
+        if cancel_event is not None and cancel_event.is_set():
+            raise AIError("Image generation cancelled.")
+        try:
+            if config.provider.kind == "gemini":
+                data, mime, revised = _generate_gemini_image(
+                    config, model, prompt, cancel_event
+                )
+            elif config.provider.key == "openrouter":
+                data, mime, revised = _generate_openrouter_image(
+                    config, model, prompt, cancel_event
+                )
+            else:
+                data, mime, revised = _generate_openai_image(
+                    config, model, prompt, size, cancel_event
+                )
+            if not data:
+                raise AIError(f"{config.provider.name} returned an empty image.")
+            return GeneratedImage(
+                data=data,
+                mime=mime or _sniff_image_mime(data),
+                provider=config.provider.name,
+                model=model,
+                prompt=prompt,
+                revised_prompt=revised,
+            )
+        except _ModelUnavailable as exc:
+            last_error = exc
+            continue
+    tried = ", ".join(candidates)
+    message = (
+        f"No image model was available for {config.provider.name}. "
+        f"Tried: {tried}. Set a current Image model in AI settings."
+    )
+    if last_error:
+        message += f" ({last_error})"
+    raise AIError(message)

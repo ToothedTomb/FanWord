@@ -83,7 +83,11 @@ def apply_background(widget: Gtk.Widget, color: str | None) -> None:
     css = f"* {{ background-color: {color}; }}" if color else "* { background-color: transparent; }"
     try:
         provider.load_from_data(css.encode("utf-8"))
-        widget.get_style_context().add_provider(provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+        # Above the theme provider (USER) so palette swatches and previews are
+        # not overridden by the global theme/base stylesheet rules.
+        widget.get_style_context().add_provider(
+            provider, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1
+        )
         widget._fw_bg_provider = provider
     except Exception:
         pass

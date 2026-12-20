@@ -36,6 +36,18 @@ checking, PDF and Office exports — in a focused, good-looking editor.
   document at the cursor or over the selected text. Works with OpenAI, Anthropic
   Claude, Google Gemini, OpenRouter, Groq, Mistral, DeepSeek, xAI Grok, local
   Ollama and any OpenAI-compatible endpoint.
+- **AI image generation** — describe a picture (or type a prompt in the AI box)
+  and FanWord generates it with your AI provider and pastes it straight into the
+  document at the cursor. Includes style chips, a preview, and an **Insert again**
+  button. Works with OpenAI, Google Gemini, xAI, OpenRouter and compatible custom
+  endpoints; the image model can be overridden in AI settings.
+- **Photo search** — find free-licensed photos from Openverse (with Wikimedia
+  Commons as a fallback), preview thumbnails and click to insert. An optional
+  italic credit caption with title, creator, licence and source is added
+  automatically.
+- **Text colour & highlighter** — 12 text colours and 10 highlighter presets
+  with custom colour support; highlights are revealed immediately after applying
+  without losing your place in the document.
 - **Command palette** — press `Ctrl+Shift+P` to search and run any action.
 - **Autosave recovery** — periodically writes unsaved work and offers to restore
   drafts after a crash or unexpected exit.
@@ -63,8 +75,24 @@ and API key in a setup dialog. You can also manage it from
 - **Context** (the `Context` pill, on by default): sends the selected text or
   the document (up to 12,000 characters) along with each request.
 - **Quick actions** in an empty chat: Continue writing, Improve writing, Make it
-  shorter, Fix grammar and Summarize. Enter sends a prompt; Shift+Enter adds a
-  new line.
+  shorter, Fix grammar, Summarize, Generate image and Find photos. Enter sends a
+  prompt; Shift+Enter adds a new line.
+- **Generate image**: use the image button in the prompt bar, the **Generate
+  image** quick action, or just type a picture description and click the image
+  button. With an empty prompt a dialog asks for a description and offers style
+  chips (Photo, Watercolour, Digital art, Oil painting, Sketch, 3D render,
+  Minimal). FanWord generates the picture, previews it in the chat bubble and
+  pastes it into the document at the cursor; **Insert again** adds another copy.
+  Use the `Image model` field in AI settings to override the provider default
+  (for example `gpt-image-1` or `gemini-2.5-flash-image`). Supported providers:
+  OpenAI, Google Gemini, xAI, OpenRouter and compatible custom endpoints.
+- **Find photos**: use the search button in the prompt bar, the **Find photos**
+  quick action, or type a short query in the prompt box first. The dialog
+  searches Openverse (free-licensed images) and falls back to Wikimedia Commons,
+  loads thumbnails asynchronously, and inserts the chosen full-resolution photo
+  at the cursor. Leave **Add photo credit caption** ticked to include an italic
+  caption with the title, creator, licence and source. Photo search needs no
+  extra API key.
 - **Providers**: OpenAI, Anthropic (Claude), Google Gemini, OpenRouter, Groq,
   Mistral AI, DeepSeek, xAI (Grok), Ollama (local, no key) and a custom
   OpenAI-compatible endpoint (base URL + optional key). AI requests use only the
@@ -73,10 +101,13 @@ and API key in a setup dialog. You can also manage it from
   `gemini-3.8-flash` are also suggested. Google retired older models such as
   `gemini-2.5-flash` and `gemini-2.0-flash`, so saved settings using those names
   are migrated automatically to a current model.
-- **Privacy**: API keys are stored locally in
+- **Privacy**: API keys are stored locally in plain text in
   `~/.config/fanword/config.json` (or `$XDG_CONFIG_HOME/fanword/config.json`)
   and are only sent to the provider you choose. Chat history lives in memory
-  for the current window session and is not written to disk.
+  for the current window session and is not written to disk. Image prompts are
+  sent to your configured AI provider; photo search queries are sent to
+  Openverse/Wikimedia Commons and the chosen photo is downloaded from its source
+  (API keys are never sent when downloading a generated image or photo).
 
 ## Run from source
 
@@ -198,8 +229,10 @@ fanword/
   searching.py      Find & replace, spell checking, clipboard, context menu
   dialogs.py        Find bar, command palette, preferences, page setup, shortcuts…
   panels.py         Theme popover, special-character picker
-  ai.py             AI providers, API-key config, streaming chat clients
-  ai_panel.py       AI Assistant sidebar chat + API-key setup dialog
+  ai.py             AI providers, API-key config, streaming chat + image generation
+  ai_panel.py       AI Assistant sidebar chat, image/photo actions + setup dialog
+  photos.py         Free photo search (Openverse + Wikimedia) and download client
+  photo_dialog.py   Image prompt dialog and PhotoSearchDialog with thumbnail grid
   themes.py         11 palette-driven themes + accent colours + CSS generation
   model.py          Document model, .fanword format, recovery, page sizes
   importers.py      HTML/Markdown/plain-text and Office import

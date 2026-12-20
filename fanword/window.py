@@ -1072,11 +1072,56 @@ class FanWordWindow(Adw.ApplicationWindow):
             return
         self._format_call(lambda: self.editor.set_font_size(float(spin.get_value())))
 
+    def _apply_color_from_popover(self, setter, color: str | None) -> None:
+        if not self._require_doc():
+            return
+        try:
+            scroller_adj = self.editor_scroller.get_vadjustment()
+            scroll_pos = scroller_adj.get_value()
+        except Exception:
+            scroller_adj = None
+            scroll_pos = None
+        scheduled = tuple(
+            it.get_offset() for it in self.editor.buffer.get_selection_bounds()
+        )
+        setter(color)
+        self._focus_editor()
+        # Grabbing focus after a popover closes can make GtkScrolledWindow
+        # re-scroll to the focused TextView; keep the reader's place instead.
+        if scroller_adj is not None and scroll_pos is not None:
+            try:
+                scroller_adj.set_value(scroll_pos)
+            except Exception:
+                pass
+        if scheduled:
+            GLib.timeout_add(140, self._collapse_color_selection, scheduled)
+
+    def _collapse_color_selection(self, range_offsets: tuple[int, int]) -> bool:
+        """Reveal the applied highlight by collapsing the still-active selection."""
+        try:
+            buffer = self.editor.buffer
+            bounds = buffer.get_selection_bounds()
+            if bounds and tuple(it.get_offset() for it in bounds) == range_offsets:
+                buffer.place_cursor(bounds[1])
+        except Exception:
+            pass
+        return False
+
     def _on_pick_text_color(self, color: str | None) -> None:
-        self._format_call(lambda: self.editor.set_foreground(color))
+        self._apply_color_from_popover(self.editor.set_foreground, color)
 
     def _on_pick_highlight_color(self, color: str | None) -> None:
-        self._format_call(lambda: self.editor.set_background(color))
+        self._apply_color_from_popover(self.editor.set_background, color)
+
+    def _collapse_editor_selection(self) -> None:
+        """Move the caret to the end of the applied range so the colour is visible."""
+        try:
+            buffer = self.editor.buffer
+            bounds = buffer.get_selection_bounds()
+            if bounds:
+                buffer.place_cursor(bounds[1])
+        except Exception:
+            pass
 
     def _on_align_toggled(self, button, tag: str) -> None:
         if self._syncing_format:

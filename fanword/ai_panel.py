@@ -18,13 +18,21 @@ from .ai import (
     build_messages,
     build_system_prompt,
     clean_assistant_text,
+    generate_image,
     get_config,
+    image_generation_support,
     normalize_model,
     provider_by_key,
+    provider_supports_images,
     stream_chat,
     store_config,
 )
 from .dialogs import esc_markup
+from .photo_dialog import (
+    ImagePromptDialog,
+    PhotoSearchDialog,
+    decode_image_bytes,
+)
 
 QUICK_ACTIONS = [
     ("continue", "Continue writing", "Continue, improve, shorten…"),
@@ -32,6 +40,8 @@ QUICK_ACTIONS = [
     ("shorten", "Make it shorter", "Say the same in fewer words"),
     ("grammar", "Fix grammar", "Spelling and punctuation"),
     ("summarize", "Summarize", "Key points, brief"),
+    ("image", "Generate image", "Create a picture and paste it into the document"),
+    ("photos", "Find photos", "Search free photos and insert one"),
 ]
 
 
@@ -57,6 +67,7 @@ class AISetupDialog(Adw.Dialog):
         self._keys = dict(self.settings.get("ai_keys", {}) or {})
         self._models = dict(self.settings.get("ai_models", {}) or {})
         self._urls = dict(self.settings.get("ai_base_urls", {}) or {})
+        self._image_models = dict(self.settings.get("ai_image_models", {}) or {})
         current = provider_by_key(provider_key or self.settings.get("ai_provider", "openai"))
         self._index = PROVIDERS.index(current)
 
@@ -138,6 +149,16 @@ class AISetupDialog(Adw.Dialog):
             self.model_row.set_show_apply_button(False)
         creds.add(self.model_row)
 
+        self.image_model_row = Adw.EntryRow()
+        self.image_model_row.set_title("Image model (optional)")
+        self.image_model_row.set_tooltip_text(
+            "Model used for AI image generation. Leave blank to use the provider's default "
+            "(for example gpt-image-1 or gemini-2.5-flash-image)."
+        )
+        if hasattr(self.image_model_row, "set_show_apply_button"):
+            self.image_model_row.set_show_apply_button(False)
+        creds.add(self.image_model_row)
+
         self.url_row = Adw.EntryRow()
         self.url_row.set_title("Base URL")
         if hasattr(self.url_row, "set_show_apply_button"):
@@ -213,6 +234,9 @@ class AISetupDialog(Adw.Dialog):
         self.model_row.set_text(
             normalize_model(current, self._models.get(current.key, ""))
         )
+        self.image_model_row.set_text(
+            str(self._image_models.get(current.key, "") or "")
+        )
         self.url_row.set_text(
             str(self._urls.get(current.key, "") or "") or current.base_url
         )
@@ -229,6 +253,11 @@ class AISetupDialog(Adw.Dialog):
         self._models[provider.key] = normalize_model(
             provider, self.model_row.get_text()
         )
+        image_model = self.image_model_row.get_text().strip()
+        if image_model:
+            self._image_models[provider.key] = image_model
+        else:
+            self._image_models.pop(provider.key, None)
         if provider.allows_base_url:
             self._urls[provider.key] = self.url_row.get_text().strip()
 
@@ -245,6 +274,9 @@ class AISetupDialog(Adw.Dialog):
         self.model_row.set_text(
             normalize_model(provider, self._models.get(provider.key, ""))
         )
+        self.image_model_row.set_text(
+            str(self._image_models.get(provider.key, "") or "")
+        )
         self.url_row.set_text(
             str(self._urls.get(provider.key, "") or "") or provider.base_url
         )
@@ -259,6 +291,7 @@ class AISetupDialog(Adw.Dialog):
             self.key_row.set_title(f"{provider.name} API key")
         else:
             self.key_row.set_title("API key (optional)")
+        self.image_model_row.set_visible(provider_supports_images(provider))
         self.url_row.set_visible(provider.allows_base_url)
         if provider.key == "custom":
             self.url_row.set_title("Base URL (OpenAI-compatible)")
@@ -367,10 +400,20 @@ class AISetupDialog(Adw.Dialog):
 
         self._keys[provider.key] = api_key
         self._models[provider.key] = model
+        image_model = self.image_model_row.get_text().strip()
+        if image_model:
+            self._image_models[provider.key] = image_model
+        else:
+            self._image_models.pop(provider.key, None)
         if provider.allows_base_url:
             self._urls[provider.key] = base_url
         store_config(
-            self.settings, provider.key, self._keys, self._models, self._urls
+            self.settings,
+            provider.key,
+            self._keys,
+            self._models,
+            self._urls,
+            image_models=self._image_models,
         )
         self._hide_error()
         callback = self.on_saved
@@ -411,6 +454,12 @@ class AIAssistantPanel(Gtk.Box):
         self._pending_then = None
         self._setup_dialog: AISetupDialog | None = None
         self._quick_buttons: dict[str, Gtk.Button] = {}
+        self._photo_dialog: PhotoSearchDialog | None = None
+        self._prompt_dialog: ImagePromptDialog | None = None
+        self._image_busy = False
+        self._image_gen = 0
+        self._image_cancel: threading.Event | None = None
+        self._image_bubble: dict | None = None
 
         self._build()
         self.refresh_config()
@@ -594,6 +643,28 @@ class AIAssistantPanel(Gtk.Box):
             "ai_include_context",
         )
         controls.append(self._context_toggle)
+        image_icon = (
+            "insert-image-symbolic"
+            if self._icon_exists("insert-image-symbolic")
+            else "image-x-generic-symbolic"
+        )
+        self._image_btn = _icon_button(
+            image_icon,
+            "Generate an image from the prompt and insert it into the document",
+            self._on_generate_clicked,
+        )
+        controls.append(self._image_btn)
+        photos_icon = (
+            "system-search-symbolic"
+            if self._icon_exists("system-search-symbolic")
+            else "edit-find-symbolic"
+        )
+        self._photos_btn = _icon_button(
+            photos_icon,
+            "Search free photos and insert one into the document",
+            self._on_find_photos,
+        )
+        controls.append(self._photos_btn)
         spacer = Gtk.Box()
         spacer.set_hexpand(True)
         controls.append(spacer)
@@ -658,10 +729,16 @@ class AIAssistantPanel(Gtk.Box):
         if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and not (
             state & Gdk.ModifierType.SHIFT_MASK
         ):
-            self._on_send_clicked()
+            if self._image_busy:
+                self.cancel_image()
+            else:
+                self._on_send_clicked()
             return True
         if keyval == Gdk.KEY_Escape and self._streaming:
             self.stop_stream()
+            return True
+        if keyval == Gdk.KEY_Escape and self._image_busy:
+            self.cancel_image()
             return True
         return False
 
@@ -840,21 +917,259 @@ class AIAssistantPanel(Gtk.Box):
         return ""
 
     def _on_quick_clicked(self, _button, kind: str) -> None:
-        if self._streaming:
+        if kind == "image":
+            self._on_generate_clicked()
+            return
+        if kind == "photos":
+            self._on_find_photos()
+            return
+        if self._streaming or self._image_busy:
             return
         prompt = self._quick_prompt(kind)
         if prompt:
             self._send(prompt=prompt, from_entry=False)
 
+    # ------------------------------------------------------ images & photos
+    def _on_generate_clicked(self, _button=None) -> PhotoSearchDialog | None:
+        if self._streaming or self._image_busy:
+            return None
+        prompt = self._prompt_text()
+        if prompt:
+            self._generate_image(prompt, from_entry=True)
+            return None
+        dialog = ImagePromptDialog(
+            self.window,
+            on_generate=lambda text: self._generate_image(text, from_entry=False),
+        )
+        self._prompt_dialog = dialog
+        dialog.present(self.window)
+        return None
+
+    def _generate_image(self, prompt: str, from_entry: bool = False) -> None:
+        prompt = " ".join(str(prompt or "").split())
+        if not prompt or self._streaming or self._image_busy:
+            return
+        config = get_config(self.settings)
+        if not config.configured:
+            self.open_setup(
+                then=lambda: self._generate_image(prompt, from_entry=from_entry)
+            )
+            return
+        supported, reason = image_generation_support(config)
+        if not supported:
+            self.window._toast(reason, 5)
+            self.open_setup()
+            return
+        if from_entry:
+            self._clear_prompt()
+        window = self.window
+        if window.document is None:
+            window._create_new_document(None)
+        doc = window.document
+        self._set_empty_visible(False)
+        self._add_bubble("user", f"\U0001f3a8 Generate an image: {prompt}")
+        bubble = self._add_image_bubble()
+        bubble["doc"] = doc
+        bubble["prompt"] = prompt
+        bubble["state"].set_label(f"Generating image with {config.provider.name}\u2026")
+        self._scroll_bottom()
+
+        self._image_busy = True
+        self._image_gen += 1
+        gen = self._image_gen
+        cancel = threading.Event()
+        self._image_cancel = cancel
+        self._image_bubble = bubble
+        self._set_send_busy_ui()
+
+        def worker():
+            try:
+                result = generate_image(config, prompt, cancel_event=cancel)
+                error = None
+            except AIError as exc:
+                result = None
+                error = str(exc)
+            except Exception as exc:  # pragma: no cover - defensive
+                result = None
+                error = f"Image generation failed: {exc}"
+            GLib.idle_add(self._on_image_done, gen, bubble, result, error)
+
+        threading.Thread(target=worker, name="fanword-image", daemon=True).start()
+
+    def _set_send_busy_ui(self) -> None:
+        self._send_btn.set_icon_name("process-stop-symbolic")
+        self._send_btn.add_css_class("fw-ai-streaming")
+        self._send_btn.set_tooltip_text("Stop generating (Esc)")
+
+    def _restore_send_button(self) -> None:
+        self._send_btn.set_icon_name("go-up-symbolic")
+        self._send_btn.remove_css_class("fw-ai-streaming")
+        self._send_btn.set_tooltip_text("Send (Enter) \u00b7 Shift+Enter for a new line")
+
+    def cancel_image(self) -> None:
+        if not self._image_busy:
+            return
+        self._image_gen += 1
+        self._image_busy = False
+        if self._image_cancel is not None:
+            self._image_cancel.set()
+        self._image_cancel = None
+        bubble = self._image_bubble
+        self._image_bubble = None
+        if bubble is not None:
+            try:
+                bubble["state"].set_label("Cancelled")
+                bubble["wrapper"].queue_resize()
+            except Exception:
+                pass
+        self._restore_send_button()
+        self._update_quick_labels()
+
+    def _add_image_bubble(self) -> dict:
+        bubble = self._add_bubble("assistant", "")
+        bubble["label"].set_visible(False)
+        bubble["image"] = True
+        bubble["pixbuf"] = None
+        preview = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        preview.add_css_class("fw-ai-image-wrap")
+        bubble["bubble"].append(preview)
+        bubble["preview"] = preview
+        again = Gtk.Button(label="Insert again")
+        again.add_css_class("flat")
+        again.add_css_class("fw-ai-action-btn")
+        again.set_tooltip_text("Insert this image into the document again at the cursor")
+        again.set_visible(False)
+        again.connect("clicked", lambda _b: self._insert_image_again(bubble))
+        bubble["actions"].append(again)
+        bubble["again_btn"] = again
+        return bubble
+
+    def _on_image_done(self, gen: int, bubble: dict, result, error) -> bool:
+        if gen != self._image_gen:
+            return False
+        self._image_busy = False
+        self._image_cancel = None
+        self._image_bubble = None
+        self._restore_send_button()
+        if error:
+            self._set_bubble_error(bubble, error)
+            self._update_quick_labels()
+            return False
+        try:
+            pixbuf = decode_image_bytes(result.data)
+        except Exception:
+            self._set_bubble_error(
+                bubble, "The provider returned image data that could not be decoded."
+            )
+            self._update_quick_labels()
+            return False
+        bubble["pixbuf"] = pixbuf
+        try:
+            picture = Gtk.Picture.new_for_pixbuf(pixbuf)
+            picture.add_css_class("fw-ai-preview")
+            picture.set_content_fit(Gtk.ContentFit.CONTAIN)
+            picture.set_can_shrink(True)
+            picture.set_overflow(Gtk.Overflow.HIDDEN)
+            pw = max(1, int(pixbuf.get_width()))
+            ph = max(1, int(pixbuf.get_height()))
+            target_w = 250.0
+            target_h = target_w * ph / pw
+            if target_h > 300.0:
+                target_h = 300.0
+                target_w = target_h * pw / ph
+            if target_w < 96.0 and target_h < 96.0:
+                target_w = float(pw)
+                target_h = float(ph)
+            picture.set_size_request(
+                max(1, int(round(target_w))), max(1, int(round(target_h)))
+            )
+            picture.set_halign(Gtk.Align.START)
+            bubble["preview"].append(picture)
+            bubble["picture"] = picture
+        except Exception:
+            pass
+        window = self.window
+        inserted = False
+        if window.document is bubble.get("doc"):
+            inserted = self._insert_pixbuf_into_document(pixbuf, toast=False)
+        bubble["written"] = inserted
+        bubble["again_btn"].set_visible(True)
+        if inserted:
+            bubble["state"].set_label("Inserted into document")
+            window._toast("Inserted generated image into the document", 2)
+        else:
+            bubble["state"].set_label("Generated \u2014 click Insert again to add it")
+        try:
+            bubble["wrapper"].queue_resize()
+        except Exception:
+            pass
+        self._scroll_bottom()
+        self._update_quick_labels()
+        return False
+
+    def _insert_image_again(self, bubble: dict) -> None:
+        pixbuf = bubble.get("pixbuf")
+        if pixbuf is None:
+            return
+        if self._insert_pixbuf_into_document(pixbuf, toast=True):
+            try:
+                bubble["state"].set_label("Inserted into document")
+            except Exception:
+                pass
+
+    def _insert_pixbuf_into_document(
+        self, pixbuf, caption: str | None = None, toast: bool = True
+    ) -> bool:
+        window = self.window
+        try:
+            if window.document is None:
+                window._create_new_document(None)
+            if window.document is None:
+                return False
+            ok = bool(window.editor.insert_pixbuf(pixbuf, caption=caption))
+        except Exception as exc:
+            window._toast(f"Could not insert image: {exc}", 5)
+            return False
+        if ok:
+            window._focus_editor()
+            if toast:
+                window._toast("Inserted image into the document", 2)
+        return ok
+
+    def _on_find_photos(self, _button=None) -> PhotoSearchDialog:
+        query = " ".join(self._prompt_text().split())[:80]
+        dialog = PhotoSearchDialog(
+            self.window,
+            initial_query=query,
+            on_pick=self._on_photo_picked,
+        )
+        self._photo_dialog = dialog
+        dialog.present(self.window)
+        return dialog
+
+    def _on_photo_picked(self, photo, pixbuf, include_credit: bool) -> bool:
+        caption = photo.credit_line() if include_credit else None
+        ok = self._insert_pixbuf_into_document(pixbuf, caption=caption, toast=False)
+        if ok:
+            creator = (photo.creator or "").strip()
+            if creator:
+                message = f"Inserted photo by {creator}"
+            else:
+                message = f"Inserted photo from {photo.source or 'search'}"
+            self.window._toast(message, 3)
+        return ok
+
     # ------------------------------------------------------------- sending
     def _on_send_clicked(self, _button=None) -> None:
         if self._streaming:
             self.stop_stream()
+        elif self._image_busy:
+            self.cancel_image()
         else:
             self._send(from_entry=True)
 
     def _send(self, prompt: str | None = None, from_entry: bool = False) -> None:
-        if self._streaming:
+        if self._streaming or self._image_busy:
             return
         if from_entry and prompt is None:
             prompt = self._prompt_text()
@@ -1090,6 +1405,8 @@ class AIAssistantPanel(Gtk.Box):
 
     def cancel_stream(self) -> None:
         """Stop any active generation (e.g. when the document is replaced)."""
+        if self._image_busy:
+            self.cancel_image()
         if self._streaming:
             self.stop_stream()
         elif self._write_target is not None:

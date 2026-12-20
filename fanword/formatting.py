@@ -680,9 +680,17 @@ class FormattingMixin:
             pixbuf = GdkPixbuf.Pixbuf.new_from_file(path)
         except Exception:
             return False
-        pixbuf = self._orient_pixbuf(pixbuf)
+        return self.insert_pixbuf(pixbuf)
+
+    def insert_pixbuf(
+        self, pixbuf: GdkPixbuf.Pixbuf | None, caption: str | None = None
+    ) -> bool:
+        """Insert a pixbuf at the cursor; optionally add an italic caption line."""
+        if pixbuf is None:
+            return False
         buffer = self.buffer
         cursor = buffer.get_iter_at_mark(buffer.get_insert())
+        caption_text = " ".join(str(caption or "").split())
         buffer.begin_user_action()
         try:
             if cursor.get_line_offset() > 0 and self._line_text(cursor.get_line()).strip():
@@ -691,7 +699,17 @@ class FormattingMixin:
             offset = cursor.get_offset()
             self._insert_pixbuf_at(offset, pixbuf)
             buffer.insert(buffer.get_iter_at_offset(offset + 1), "\n")
-            buffer.place_cursor(buffer.get_iter_at_offset(offset + 2))
+            cursor_offset = offset + 2
+            if caption_text:
+                buffer.insert(buffer.get_iter_at_offset(cursor_offset), caption_text)
+                start = buffer.get_iter_at_offset(cursor_offset)
+                end = buffer.get_iter_at_offset(cursor_offset + len(caption_text))
+                tag = self.ensure_tag("style-caption")
+                if tag is not None:
+                    buffer.apply_tag(tag, start, end)
+                buffer.insert(buffer.get_iter_at_offset(cursor_offset + len(caption_text)), "\n")
+                cursor_offset += len(caption_text) + 1
+            buffer.place_cursor(buffer.get_iter_at_offset(cursor_offset))
         finally:
             buffer.end_user_action()
         self._queue_state()

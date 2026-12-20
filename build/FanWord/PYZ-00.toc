@@ -191,6 +191,14 @@
    '/run/media/jonathansteadman/JonSteadman/IMPORTANT '
    'FILES/Ai/FanWord/fanword/pdf.py',
    'PYMODULE'),
+  ('fanword.photo_dialog',
+   '/run/media/jonathansteadman/JonSteadman/IMPORTANT '
+   'FILES/Ai/FanWord/fanword/photo_dialog.py',
+   'PYMODULE'),
+  ('fanword.photos',
+   '/run/media/jonathansteadman/JonSteadman/IMPORTANT '
+   'FILES/Ai/FanWord/fanword/photos.py',
+   'PYMODULE'),
   ('fanword.searching',
    '/run/media/jonathansteadman/JonSteadman/IMPORTANT '
    'FILES/Ai/FanWord/fanword/searching.py',

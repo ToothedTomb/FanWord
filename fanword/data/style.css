@@ -763,3 +763,48 @@ popover > contents {
 .fw-image-dragging .fw-image-handle {
   background-color: alpha(@fw_accent, 0.82);
 }
+
+/* ------------------------------------------------- AI images & photo search */
+.fw-ai-image-wrap {
+  padding: 2px 0 4px 0;
+}
+.fw-ai-preview {
+  border-radius: 8px;
+  border: 1px solid alpha(@fw_border, 0.8);
+  background-color: alpha(@fw_sidebar, 0.6);
+}
+.fw-ai-action-btn {
+  padding: 2px 8px;
+  min-height: 22px;
+  font-size: 0.82em;
+  border-radius: 999px;
+}
+.fw-photo-card {
+  padding: 0;
+  border-radius: 12px;
+  background-color: alpha(@fw_paper, 0.96);
+  border: 1px solid alpha(@fw_border, 0.85);
+  box-shadow: 0 1px 5px alpha(@fw_shadow, 0.35);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.fw-photo-card:hover {
+  border-color: @fw_accent;
+  box-shadow: 0 2px 10px alpha(@fw_accent, 0.3);
+}
+.fw-photo-thumb {
+  border-radius: 8px;
+  background-color: alpha(@fw_sidebar, 0.9);
+  min-height: 124px;
+}
+.fw-photo-title {
+  font-size: 0.88em;
+  font-weight: 700;
+  color: @fw_ink;
+}
+.fw-photo-meta {
+  font-size: 0.76em;
+  color: @fw_ink_dim;
+}
+.fw-photo-scroll {
+  background-color: transparent;
+}
