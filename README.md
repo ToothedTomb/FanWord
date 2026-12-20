@@ -17,7 +17,11 @@ checking, PDF and Office exports — in a focused, good-looking editor.
   indentation, line spacing and paragraph spacing.
 - **Tables** — insert, navigate and edit cells, toggle the header row, add/remove
   rows and columns, delete tables.
-- **Images** — embed PNG/JPEG/GIF/WebP/SVG images directly in the document.
+- **Images** — embed PNG/JPEG/GIF/WebP/SVG images at their true aspect ratio.
+  Click an image to select it, drag the corner handle to resize, double-click for
+  an exact size (width, height or % of original), or right-click for quick sizes,
+  fit-page-width, original size and delete. Sizes are saved in `.fanword` files
+  and honoured in HTML/PDF/Office exports; the full-resolution image is kept.
 - **Inserts** — horizontal rules, page breaks, current date/time, special
   characters and hyperlinks.
 - **Find & Replace** — match case, whole words, regular expressions, highlight
@@ -190,6 +194,7 @@ fanword/
   window.py         Main window, action registry, toolbar, status bar, exports
   editor_core.py    Text buffer, tags, page metrics, outline/stats, spellcheck hooks
   formatting.py     Inline/paragraph formatting, lists, tables, images, links
+  image_widget.py   Resizable inline image widget with drag handle and selection
   searching.py      Find & replace, spell checking, clipboard, context menu
   dialogs.py        Find bar, command palette, preferences, page setup, shortcuts…
   panels.py         Theme popover, special-character picker

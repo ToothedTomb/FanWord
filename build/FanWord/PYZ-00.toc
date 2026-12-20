@@ -171,6 +171,10 @@
    '/run/media/jonathansteadman/JonSteadman/IMPORTANT '
    'FILES/Ai/FanWord/fanword/formatting.py',
    'PYMODULE'),
+  ('fanword.image_widget',
+   '/run/media/jonathansteadman/JonSteadman/IMPORTANT '
+   'FILES/Ai/FanWord/fanword/image_widget.py',
+   'PYMODULE'),
   ('fanword.importers',
    '/run/media/jonathansteadman/JonSteadman/IMPORTANT '
    'FILES/Ai/FanWord/fanword/importers.py',
