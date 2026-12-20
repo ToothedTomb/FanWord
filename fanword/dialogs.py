@@ -1159,11 +1159,11 @@ class ImageSizeDialog(Adw.Dialog):
                 ("Apply Size", self._apply, "suggested-action"),
             ],
             width=480,
-            height=430,
+            height=500,
         )
         self.set_title("Image Size")
         self.set_content_width(480)
-        self.set_content_height(430)
+        self.set_content_height(500)
         adopt_dialog_child(self, inner)
 
     def _set_values(self, width: float | None, height: float | None, percent: float | None) -> None:

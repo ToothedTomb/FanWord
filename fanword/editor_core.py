@@ -994,10 +994,11 @@ class EditorBase(Gtk.TextView):
         return widget if isinstance(widget, GdkPixbuf.Pixbuf) else None
 
     def anchor_image_size(self, anchor) -> tuple[float, float] | None:
+        """Requested image size in page pixels at 100% zoom (for saving/export)."""
         widget = self.anchor_widget(anchor)
         if widget is None:
             return None
-        return widget.base_size()
+        return widget.requested_size()
 
     def _layout_images(self) -> None:
         max_width = self.base_max_image_width()

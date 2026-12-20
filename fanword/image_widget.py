@@ -40,9 +40,11 @@ class ResizableImage(Gtk.Overlay):
         self._texture = Gdk.Texture.new_for_pixbuf(pixbuf)
         self._zoom = max(0.05, float(zoom))
         self._max_base_width = max(MIN_IMAGE_WIDTH, float(max_width))
-        self._base_width = max(
-            MIN_IMAGE_WIDTH, min(float(width), self._max_base_width)
-        )
+        # Requested width in page pixels at 100% zoom. Display is clamped to
+        # the current page width without destroying the requested size, so
+        # entering focus mode or resizing the window does not permanently
+        # shrink an image.
+        self._base_width = max(MIN_IMAGE_WIDTH, float(width))
         self._selected = False
         self._dragging = False
         self._drag_start_width = self._base_width
@@ -104,8 +106,16 @@ class ResizableImage(Gtk.Overlay):
     def selected(self) -> bool:
         return self._selected
 
-    def base_size(self) -> tuple[float, float]:
+    def requested_size(self) -> tuple[float, float]:
         width = self._base_width
+        height = width * self.natural_height / self.natural_width
+        return width, height
+
+    def effective_base_width(self) -> float:
+        return max(MIN_IMAGE_WIDTH, min(self._base_width, self._max_base_width))
+
+    def base_size(self) -> tuple[float, float]:
+        width = self.effective_base_width()
         height = width * self.natural_height / self.natural_width
         return width, height
 
@@ -141,11 +151,8 @@ class ResizableImage(Gtk.Overlay):
         """Apply the editor zoom and the largest width that fits the page."""
         self._zoom = max(0.05, float(zoom))
         self._max_base_width = max(MIN_IMAGE_WIDTH, float(max_base_width))
-        self._base_width = max(
-            MIN_IMAGE_WIDTH, min(self._base_width, self._max_base_width)
-        )
         self._apply_size()
-        return self._base_width
+        return self.base_size()[0]
 
     # ------------------------------------------------------------ selection
     def set_selected(self, selected: bool) -> None:
@@ -206,7 +213,7 @@ class ResizableImage(Gtk.Overlay):
     def _on_drag_begin(self, gesture, _start_x, _start_y) -> None:
         self._claim(gesture)
         self._dragging = True
-        self._drag_start_width = self._base_width
+        self._drag_start_width = self.effective_base_width()
         self.editor._select_image(self.anchor)
         self.add_css_class("fw-image-dragging")
 
